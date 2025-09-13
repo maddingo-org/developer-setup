@@ -14,3 +14,9 @@ services:
       - IN_DOCKER=yes
       - GIT_USER=docker
       - GIT_EMAIL=docker@localhost
+      - FEATURE_DOCKER=n
+      - FEATURE_ZSH=n
+      - FEATURE_SSHSERVER=n
+      - FEATURE_JAVA=y
+      - FEATURE_P4MERGE=n
+      - FEATURE_NVM=y

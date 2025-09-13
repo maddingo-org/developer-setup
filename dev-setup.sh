@@ -2,26 +2,21 @@
 CURR_DIR=$(dirname $(readlink -f "$0"))
 
 source $CURR_DIR/functions.sh
+source $CURR_DIR/features.env
+
+if [[ -z "${UPDATE_CHECKSUM}" && -z "${IN_DOCKER}" ]]; then
+    sudo_config
+    export SUDO_CMD=sudo
+fi
 
 if [ -z "${UPDATE_CHECKSUM}" ]; then
-if [ -z $IN_DOCKER ]; then
 
-cat << EOF | sudo tee /etc/sudoers.d/$USER
-$USER ALL=(ALL) NOPASSWD:ALL
-
-EOF
-else
     export DEBIAN_FRONTEND="noninteractive"
     apt update
-    apt install -y sudo wget apt-utils
+    apt install -y wget apt-utils git
     echo 'debconf debconf/frontend select Noninteractive' | debconf-set-selections
-fi
-fi
-
-if [ -z "${UPDATE_CHECKSUM}" ]; then
-
-    # Git
-    apt_install "git"
+    
+    # Git basic config
     if [ -z "$GIT_USER" -o -z "$GIT_EMAIL" ]; then
         echo "Specify GIT_USER and GIT_EMAIL"
     else
@@ -33,64 +28,84 @@ fi
 #Curl
 apt_install "curl"
 
-# Snap
-apt_install "snap"
+
+if [ -z "${IN_DOCKER}" ]; then
+    # Snap
+    apt_install "snap" "snapd"
+else
+    echo "Snap is not working properly in Docker"
+fi
+
 
 #Zip
 apt_install "zip" "unzip"
 
-#Docker buildx
-apt_install "docker-buildx"
+if [ "${FEATURE_DOCKER}" = "y" ]; then
+    #Docker buildx
+    apt_install "docker-buildx"
 
-#Docker-clean
-apt_install "docker-clean"
+    #Docker-clean
+    apt_install "docker-clean"
 
-#Docker-compose-v2
-apt_install "docker-compose-v2"
+    #Docker-compose-v2
+    apt_install "docker-compose-v2"
 
-#Docker.io
-apt_install "docker.io"
+    #Docker.io
+    apt_install "docker.io"
 
-if [ -z "$IN_DOCKER" ] && [ -z "${UPDATE_CHECKSUM}" ]; then
-    sudo groupadd -f docker
-    sudo usermod -aG docker $USER
+    if [ -z "$IN_DOCKER" ] && [ -z "${UPDATE_CHECKSUM}" ]; then
+        ${SUDO_CMD} groupadd -f docker
+        ${SUDO_CMD} usermod -aG docker $USER
+    fi
 fi
 
 # ssh client
 apt_install "openssh-client"
 
-# snap package system
-apt_install "snapd"
-
-# Jdk Versjon 11, 17, 21
-apt_install openjdk-11-jdk openjdk-17-jdk openjdk-21-jdk
-
 # direnv
 apt_install "direnv"
 
-# ssh server
-#apt_install "openssh-server"
+if [[ "${FEATURE_SSHSERVER}" = "y" && -z "${UPDATE_CHECKSUM}" ]]; then
+    # ssh server
+    apt_install "openssh-server"
+    # Enable and make ssh possible
+    ${SUDO_CMD} systemctl enable ssh
+    ${SUDO_CMD} ufw allow ssh
+fi
 
-# zsh
-apt_install "zsh"
+if [ "${FEATURE_ZSH}" = "y" ]; then
+    # zsh
+    apt_install "zsh"
+    ${SUDO_CMD} chsh -s /usr/bin/zsh $USER
 
-# SDK man
-install_remote_sh sdk ~/.sdkman https://get.sdkman.io
+    # OhMyzsh
+    install_remote_sh omz ~/.oh-my-zsh https://raw.githubusercontent.com/ohmyzsh/ohmyzsh/3151c9c1a330cdea66dd7d1a24810fe805298711/tools/install.sh
+fi
 
-# OhMyzsh
-install_remote_sh omz ~/.oh-my-zsh https://raw.githubusercontent.com/ohmyzsh/ohmyzsh/3151c9c1a330cdea66dd7d1a24810fe805298711/tools/install.sh
+if [ "${FEATURE_JAVA}" = "y" ]; then
+    # Jdk Versjon 11, 17, 21
+    apt_install openjdk-11-jdk 
+    apt_install openjdk-17-jdk 
+    apt_install openjdk-21-jdk
 
-# libfuse2 necessary for jetbrains toolbox
-apt_install "libfuse2"
+    # SDK man
+    install_remote_sh sdk ~/.sdkman https://get.sdkman.io
 
-# Jetbrains Toolbox
-jetbrains_toolbox_install "2.8.1.52155"
+    # Maven
+    sdk_install "maven"
+
+fi
+
+if [ "${FEATURE_JETBRAINS}" = "y" ]; then
+    # libfuse2 necessary for jetbrains toolbox
+    apt_install "libfuse2"
+
+    # Jetbrains Toolbox
+    jetbrains_toolbox_install "2.8.1.52155"
+fi
 
 # Chrome
 google_install
-
-# Maven
-sdk_install "maven"
 
 # Visual studio code + dependencies
 snap_install "code --classic"
@@ -99,22 +114,22 @@ snap_install "code --classic"
 snap_install "slack"
 
 # Azure Client
-install_remote_sh az-cli /usr/bin/az https://aka.ms/InstallAzureCLIDeb sudo
+install_remote_sh az-cli /usr/bin/az https://aka.ms/InstallAzureCLIDeb ${SUDO_CMD}
 
 # Github CLI
 install_gh_apt
 
-# P4Merge
-install_p4merge "r25.1"
+if [ "${FEATURE_P4MERGE}" = "y" ]; then
+    # P4Merge
+    install_p4merge "r25.1"
+fi
 
-# NVM
-install_remote_sh nvm ~/.nvm https://raw.githubusercontent.com/nvm-sh/nvm/v0.40.3/install.sh
+if [ "${FEATURE_NVM}" = "y" ]; then
+    # NVM
+    install_remote_sh nvm ~/.nvm https://raw.githubusercontent.com/nvm-sh/nvm/v0.40.3/install.sh
+fi
 
 if [ -z "${UPDATE_CHECKSUM}" ]; then
-
-    # Enable and make ssh possible
-    sudo systemctl enable ssh
-    sudo ufw allow ssh
 
     # Display the installation summary
     display_summary

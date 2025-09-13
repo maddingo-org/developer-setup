@@ -13,6 +13,13 @@ reset=$(tput sgr0)
 underline=$(tput smul)
 no_underline=$(tput rmul)
 
+sudo_config() {
+cat << EOF | sudo tee /etc/sudoers.d/$USER
+$USER ALL=(ALL) NOPASSWD:ALL
+
+EOF
+}
+
 apt_install () {
     if [ -n "${UPDATE_CHECKSUM}" ]; then
         return
@@ -38,8 +45,12 @@ snap_install () {
         return
     fi
 
+    if ! command -v snap > /dev/null; then
+        status["$1"]="Snap unavailable"
+        return
+    fi
     if ! command -v $1 > /dev/null; then
-        if sudo snap install $1; then
+        if ${SUDO_CMD} snap install $1; then
             echo "$1 ${green}Installed successfully ${reset}"
             status["$1"]="Success"
         else
@@ -174,12 +185,12 @@ google_install () {
         mkdir -p ~/Downloads
         cd ~/Downloads
         wget https://dl.google.com/linux/direct/google-chrome-stable_current_amd64.deb
-        if sudo apt install ./google-chrome-stable_current_amd64.deb -y; then
+        if ${SUDO_CMD} apt install ./google-chrome-stable_current_amd64.deb -y; then
             echo "Google Chrome ${green}Installed successfully${reset}"
             status["google-chrome"]="Success"
         else
             echo "Google Chrome ${red}Failed to install${reset}"
-            #sudo apt --fix-broken install -y
+            #${SUDO_CMD} apt --fix-broken install -y
             status["google-chrome"]="Failed"
         fi
         rm -rf google-chrome-stable_current_amd64.deb
@@ -230,13 +241,13 @@ install_gh_apt () {
     fi
     if [ ! -f /usr/bin/gh ] ; then
         # See https://github.com/cli/cli/blob/trunk/docs/install_linux.md
-        (type -p wget >/dev/null || (sudo apt update && sudo apt-get install wget -y)) \
-            && sudo mkdir -p -m 755 /etc/apt/keyrings \
-            && wget -qO- https://cli.github.com/packages/githubcli-archive-keyring.gpg | sudo tee /etc/apt/keyrings/githubcli-archive-keyring.gpg > /dev/null \
-            && sudo chmod go+r /etc/apt/keyrings/githubcli-archive-keyring.gpg \
-            && echo "deb [arch=$(dpkg --print-architecture) signed-by=/etc/apt/keyrings/githubcli-archive-keyring.gpg] https://cli.github.com/packages stable main" | sudo tee /etc/apt/sources.list.d/github-cli.list > /dev/null \
-            && sudo apt update \
-            && sudo apt install gh -y
+        (type -p wget >/dev/null || (${SUDO_CMD} apt update && ${SUDO_CMD} apt-get install wget -y)) \
+            && ${SUDO_CMD} mkdir -p -m 755 /etc/apt/keyrings \
+            && wget -qO- https://cli.github.com/packages/githubcli-archive-keyring.gpg | ${SUDO_CMD} tee /etc/apt/keyrings/githubcli-archive-keyring.gpg > /dev/null \
+            && ${SUDO_CMD} chmod go+r /etc/apt/keyrings/githubcli-archive-keyring.gpg \
+            && echo "deb [arch=$(dpkg --print-architecture) signed-by=/etc/apt/keyrings/githubcli-archive-keyring.gpg] https://cli.github.com/packages stable main" | ${SUDO_CMD} tee /etc/apt/sources.list.d/github-cli.list > /dev/null \
+            && ${SUDO_CMD} apt update \
+            && ${SUDO_CMD} apt install gh -y
         if [ $? -eq 0 ] ; then
             echo "GH CLI ${green}Installed successfully${reset}"
             status["gh"]="Success"
@@ -275,10 +286,11 @@ display_summary () {
         esac
     done
 
-    sudo chsh -s $(which zsh) $USER
     echo "${cyan}###########################################${reset}"
     echo
     tput smam # activate line breaks again
-    echo "To run docker without sudo, run"
-    echo "    newgrp docker"
+    if [ "${FEATURE_DOCKER}" = "y" ]; then
+        echo "To run docker without sudo, run"
+        echo "    newgrp docker"
+    fi
 }
